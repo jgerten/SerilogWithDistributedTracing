@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Serilog Nesting Middleware POC - Exception Testing</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #007bff;
+            padding-bottom: 10px;
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .button-group {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 15px 25px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: 500;
+        }
+        button:hover {
+            background-color: #0056b3;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        }
+        button:active {
+            transform: translateY(0);
+        }
+        button.success {
+            background-color: #28a745;
+        }
+        button.success:hover {
+            background-color: #218838;
+        }
+        #result {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-left: 4px solid #007bff;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            max-height: 600px;
+            overflow-y: auto;
+        }
+        .error {
+            border-left-color: #dc3545;
+            background-color: #f8d7da;
+            color: #721c24;
+        }
+        .success-msg {
+            border-left-color: #28a745;
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .info {
+            background-color: #e7f3ff;
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            border-left: 4px solid #007bff;
+        }
+        .status-code {
+            display: inline-block;
+            padding: 5px 10px;
+            border-radius: 3px;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .status-500 { background-color: #dc3545; color: white; }
+        .status-200 { background-color: #28a745; color: white; }
+        .loading {
+            color: #6c757d;
+            font-style: italic;
+        }
+        code {
+            background-color: #f4f4f4;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Courier New', monospace;
+        }
+        .header-info {
+            background-color: #fff3cd;
+            padding: 10px;
+            border-radius: 5px;
+            margin-top: 10px;
+            border-left: 4px solid #ffc107;
+        }
+        .correlation-id {
+            font-weight: bold;
+            color: #856404;
+            font-family: 'Courier New', monospace;
+        }
+    </style>
+</head>
+<body>
+    <h1>🧪 Serilog Nesting Middleware POC</h1>
+
+    <div class="info">
+        <strong>📝 About this POC:</strong> This demonstrates advanced exception handling with Serilog, including:
+        <ul>
+            <li>✅ Nested exception logging (capture full exception chains)</li>
+            <li>✅ AggregateException handling (multiple concurrent failures)</li>
+            <li>✅ Correlation IDs for request tracking (distributed tracing ready)</li>
+            <li>✅ Exception.Data dictionary logging</li>
+            <li>✅ Security best practices (only correlation ID sent to frontend)</li>
+        </ul>
+        <strong>💡 Tip:</strong> Open your browser's Developer Tools (F12) → <strong>Console</strong> tab to see detailed response logs.<br>
+        <strong>📊 Swagger:</strong> <a href="/swagger" target="_blank">Open API Documentation</a>
+    </div>
+
+    <div class="container">
+        <h2>Exception Test Endpoints</h2>
+        <p>Click any button to test different exception scenarios. The correlation ID will appear below!</p>
+
+        <div class="button-group">
+            <button onclick="testException('simple')">
+                🔴 Simple Exception
+            </button>
+
+            <button onclick="testException('inner')">
+                🔗 Nested Exceptions (3 levels)
+            </button>
+
+            <button onclick="testException('aggregate')">
+                ⚡ Aggregate Exception
+            </button>
+
+            <button onclick="testException('deep')">
+                🌊 Deep Nesting (5 levels)
+            </button>
+
+            <button onclick="testException('with-data')" style="background-color: #fd7e14;">
+                📦 Exception with Data
+            </button>
+
+            <button class="success" onclick="testException('success')">
+                ✅ Successful Request
+            </button>
+        </div>
+    </div>
+
+    <div class="container">
+        <h2>Response</h2>
+        <div id="correlationInfo"></div>
+        <div id="result">Click a button above to test an endpoint...</div>
+    </div>
+
+    <script>
+        // Automatically detect the API base URL
+        const API_BASE_URL = window.location.origin;
+
+        async function testException(type) {
+            const resultDiv = document.getElementById('result');
+            const correlationInfoDiv = document.getElementById('correlationInfo');
+            resultDiv.textContent = '⏳ Loading...';
+            resultDiv.className = 'loading';
+            correlationInfoDiv.innerHTML = '';
+
+            const endpoint = `${API_BASE_URL}/api/TestException/${type}`;
+
+            console.log(`\n========================================`);
+            console.log(`🚀 Testing: ${type.toUpperCase()}`);
+            console.log(`📍 Endpoint: ${endpoint}`);
+            console.log(`========================================\n`);
+
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    }
+                });
+
+                const statusCode = response.status;
+                const statusText = response.statusText;
+
+                // Extract correlation ID from response header
+                const correlationId = response.headers.get('X-Correlation-Id');
+
+                let data;
+                const contentType = response.headers.get('content-type');
+
+                if (contentType && contentType.includes('application/json')) {
+                    data = await response.json();
+                } else {
+                    data = await response.text();
+                }
+
+                console.log(`📊 Status: ${statusCode} ${statusText}`);
+                console.log(`🔑 Correlation ID (from header): ${correlationId}`);
+                console.log('📦 Response Data:', data);
+
+                // Display correlation ID if available
+                if (correlationId) {
+                    correlationInfoDiv.innerHTML = `
+                        <div class="header-info">
+                            <strong>🔑 Correlation ID (from X-Correlation-Id header):</strong><br>
+                            <span class="correlation-id">${correlationId}</span>
+                            <br><small>Use this ID to search logs for full exception details</small>
+                        </div>
+                    `;
+                }
+
+                // Display in UI
+                let statusClass = response.ok ? 'status-200' : 'status-500';
+                let resultClass = response.ok ? 'success-msg' : 'error';
+
+                resultDiv.className = resultClass;
+                resultDiv.innerHTML = `<div><span class="${statusClass}">${statusCode} ${statusText}</span></div>\n\n${JSON.stringify(data, null, 2)}`;
+
+                // Log exception data if present (note: won't be present in production - only correlation ID is returned)
+                if (data.details && data.details.ExceptionData) {
+                    console.log('🔍 Exception.Data Dictionary:');
+                    console.table(data.details.ExceptionData);
+                }
+
+                // Log inner exceptions if present
+                if (data.details && data.details.InnerExceptions) {
+                    console.log('🔗 Inner Exceptions:');
+                    console.table(data.details.InnerExceptions);
+                }
+
+                // Log aggregate exceptions if present
+                if (data.details && data.details.AggregateExceptions) {
+                    console.log('⚡ Aggregate Inner Exceptions:');
+                    console.table(data.details.AggregateExceptions);
+                }
+
+            } catch (error) {
+                console.error('❌ Error:', error);
+                resultDiv.className = 'error';
+                resultDiv.textContent = `Error: ${error.message}\n\nMake sure the API is running on ${API_BASE_URL}`;
+            }
+
+            console.log(`\n========================================\n`);
+        }
+
+        // Test on page load
+        console.log('🎯 Serilog Nesting Middleware POC - Exception Testing Dashboard Loaded');
+        console.log('💡 Click any button to test exception handling');
+        console.log(`🌐 API Base URL: ${API_BASE_URL}`);
+        console.log('📝 Full exception details are logged server-side with Serilog');
+        console.log('🔒 Only correlation ID is returned to frontend (security best practice)');
+    </script>
+</body>
+</html>
